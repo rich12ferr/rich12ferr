@@ -25,7 +25,12 @@ const typeLabels: Record<string, string> = {
 
 export default async function OrganizationsPage() {
   const now = new Date()
-  const rows = await organizationSummaries(now)
+  const rows = (await organizationSummaries(now)).sort((a, b) =>
+    a.organization.name.localeCompare(b.organization.name, "en", {
+      sensitivity: "base",
+      numeric: true,
+    }),
+  )
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
