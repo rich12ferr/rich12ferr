@@ -129,7 +129,9 @@ export const extractedProgramSchema = z.object({
   description: z
     .string()
     .nullable()
-    .describe("One or two sentences copied or closely paraphrased from the page"),
+    .describe(
+      "One or two sentences copied or closely paraphrased from the page. Never include names of individual people (coaches, staff, volunteers, instructors, contacts); describe roles generically instead, e.g. 'volunteer coaches'.",
+    ),
   programType: programTypeEnum.nullable(),
   programFormat: programFormatEnum
     .nullable()
