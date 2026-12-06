@@ -102,6 +102,45 @@ export function buildCampInventory<T extends ActivityWithRelations>(results: T[]
   return { upcoming, comingSoon }
 }
 
+/** The summer families are planning for: this year until September, then next year. */
+export function planningSeasonYear(now = new Date()) {
+  return now.getMonth() >= 8 ? now.getFullYear() + 1 : now.getFullYear()
+}
+
+/** The season a coming-soon program is waiting on: the year after it last ran, never behind the planning season. */
+export function nextSeasonYear(activity: ActivityWithRelations, now = new Date()) {
+  const ran = activity.season_year ?? parseDate(activity.season_end_date ?? activity.season_start_date)?.getFullYear()
+  return Math.max((ran ?? 0) + 1, planningSeasonYear(now))
+}
+
+/**
+ * Run-date window check for sessions with posted dates. Undated sessions
+ * pass, matching the SQL rule that missing dates never hide a listing.
+ */
+export function sessionInWindow(activity: ActivityWithRelations, from: string | null, to: string | null) {
+  const start = activity.season_start_date?.slice(0, 10)
+  if (!start) return true
+  const end = (activity.season_end_date ?? activity.season_start_date)!.slice(0, 10)
+  if (to && start > to) return false
+  if (from && end < from) return false
+  return true
+}
+
+/** Same status rules as the SQL search, applied after the camp inventory is built. */
+export function matchesStatus(
+  activity: ActivityWithRelations & { status?: string },
+  status: string | null,
+  now = new Date(),
+) {
+  if (!status) return true
+  if (status === "closing_soon") return activity.status === "closing_soon"
+  const state = customerFacingState(activity, now).state
+  if (status === "open") return state === "open"
+  if (status === "upcoming") return state === "coming_up"
+  if (status === "not_closed") return state !== "closed"
+  return true
+}
+
 function pastTime(activity: ActivityWithRelations) {
   return parseDate(activity.season_start_date)?.getTime() ?? 0
 }

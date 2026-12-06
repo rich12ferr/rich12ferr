@@ -4,16 +4,16 @@ import { CustomerStatusPill } from "@/components/customer-status-pill"
 import { RegistrationHandoffButton } from "@/components/registration-handoff-button"
 import { buildHandoffProps } from "@/lib/analytics"
 import { campDatesLabel } from "@/lib/camp-format"
-import { campGroupStatus, campPriceLabel, type CampGroup } from "@/lib/camp-results"
+import { campGroupStatus, campPriceLabel, nextSeasonYear, type CampGroup } from "@/lib/camp-results"
 import { eligibilityLabel, isDemoListing } from "@/lib/format"
 import { parseDate, registrationStatus } from "@/lib/registration-status"
 import type { ActivityWithRelations } from "@/lib/types"
 
-function ComingSoonPill() {
+function ComingSoonPill({ year }: { year: number }) {
   return (
     <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-upcoming px-2.5 py-1 text-xs font-semibold text-upcoming-foreground">
       <Clock3 className="size-3.5" aria-hidden="true" />
-      Coming soon
+      {year} coming soon
     </span>
   )
 }
@@ -30,7 +30,7 @@ export function CampResultCard({
   /** Ran in a past season; next season's dates aren't posted yet. */
   comingSoon?: boolean
 }) {
-  if (comingSoon) return <ComingSoonCard group={group} returnTo={returnTo} />
+  if (comingSoon) return <ComingSoonCard group={group} returnTo={returnTo} now={now} />
   const { lead, state } = campGroupStatus(group, now)
   const multi = group.sessions.length > 1
   const href = `/activities/${lead.slug}${returnTo ? `?from=${encodeURIComponent(returnTo)}` : ""}${multi ? "#sessions" : ""}`
@@ -102,17 +102,20 @@ export function CampResultCard({
 function ComingSoonCard({
   group,
   returnTo,
+  now,
 }: {
   group: CampGroup<ActivityWithRelations>
   returnTo?: string
+  now: Date
 }) {
   const [last] = group.sessions
   const ranIn = last.season_year ?? parseDate(last.season_start_date)?.getFullYear()
+  const nextYear = nextSeasonYear(last, now)
   const href = `/activities/${last.slug}${returnTo ? `?from=${encodeURIComponent(returnTo)}` : ""}`
   return (
     <article className="flex h-full flex-col gap-3 rounded-xl border border-dashed border-border bg-card p-5 text-card-foreground">
       <div className="flex items-center justify-between gap-2">
-        <ComingSoonPill />
+        <ComingSoonPill year={nextYear} />
         {last.camp_stay && (
           <span className="text-sm text-muted-foreground">
             {last.camp_stay === "overnight" ? "Overnight" : "Day camp"}
@@ -133,12 +136,12 @@ function ComingSoonCard({
       </p>
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
         <CalendarDays size={16} aria-hidden="true" />
-        <span className="rounded bg-muted px-2 py-1">Dates coming soon</span>
+        <span className="rounded bg-muted px-2 py-1">Dates & registration coming soon</span>
       </p>
       <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3 text-sm font-semibold">
         {ranIn && <span className="font-normal text-muted-foreground">Ran in {ranIn}</span>}
         <Link href={href} className="ml-auto inline-flex min-h-11 items-center gap-2 text-primary hover:underline">
-          See last season
+          {ranIn ? `See ${ranIn} details` : "See last season"}
           <ArrowRight size={16} />
         </Link>
       </div>
