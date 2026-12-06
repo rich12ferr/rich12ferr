@@ -67,6 +67,84 @@ export function groupCampSessions<T extends ActivityWithRelations>(results: T[])
   })
 }
 
+/** A program across years: "Camp X Summer 2026" and "Camp X Summer 2027" match. */
+export function campProgramKey(activity: ActivityWithRelations) {
+  const title = campBaseTitle(activity.title).replace(/\b20\d{2}\b/g, "").replace(/\s+/g, " ").trim()
+  return [activity.organization_id, title.toLowerCase(), activity.town.toLowerCase()].join("|")
+}
+
+export function campTitleWithoutYear(title: string) {
+  return title.replace(/\s*\b20\d{2}\b/g, "").replace(/\s+/g, " ").trim() || title
+}
+
+/**
+ * Full inventory: every program with a confirmed upcoming session, plus one
+ * "coming soon" entry per program that only has past sessions (it ran
+ * before, but next season's dates aren't posted yet).
+ */
+export function buildCampInventory<T extends ActivityWithRelations>(results: T[], now = new Date()) {
+  const upcoming = results.filter((r) => !isPastCampSession(r, now))
+  const confirmed = new Set(upcoming.map(campProgramKey))
+  const latestPast = new Map<string, T>()
+  for (const r of results) {
+    if (!isPastCampSession(r, now)) continue
+    const key = campProgramKey(r)
+    if (confirmed.has(key)) continue
+    const prev = latestPast.get(key)
+    if (!prev || (r.season_year ?? 0) * 1e13 + pastTime(r) > (prev.season_year ?? 0) * 1e13 + pastTime(prev))
+      latestPast.set(key, r)
+  }
+  const comingSoon: CampGroup<T>[] = [...latestPast.entries()].map(([key, s]) => ({
+    key: `soon:${key}`,
+    title: campTitleWithoutYear(campBaseTitle(s.title)),
+    sessions: [s],
+  }))
+  return { upcoming, comingSoon }
+}
+
+/** The summer families are planning for: this year until September, then next year. */
+export function planningSeasonYear(now = new Date()) {
+  return now.getMonth() >= 8 ? now.getFullYear() + 1 : now.getFullYear()
+}
+
+/** The season a coming-soon program is waiting on: the year after it last ran, never behind the planning season. */
+export function nextSeasonYear(activity: ActivityWithRelations, now = new Date()) {
+  const ran = activity.season_year ?? parseDate(activity.season_end_date ?? activity.season_start_date)?.getFullYear()
+  return Math.max((ran ?? 0) + 1, planningSeasonYear(now))
+}
+
+/**
+ * Run-date window check for sessions with posted dates. Undated sessions
+ * pass, matching the SQL rule that missing dates never hide a listing.
+ */
+export function sessionInWindow(activity: ActivityWithRelations, from: string | null, to: string | null) {
+  const start = activity.season_start_date?.slice(0, 10)
+  if (!start) return true
+  const end = (activity.season_end_date ?? activity.season_start_date)!.slice(0, 10)
+  if (to && start > to) return false
+  if (from && end < from) return false
+  return true
+}
+
+/** Same status rules as the SQL search, applied after the camp inventory is built. */
+export function matchesStatus(
+  activity: ActivityWithRelations & { status?: string },
+  status: string | null,
+  now = new Date(),
+) {
+  if (!status) return true
+  if (status === "closing_soon") return activity.status === "closing_soon"
+  const state = customerFacingState(activity, now).state
+  if (status === "open") return state === "open"
+  if (status === "upcoming") return state === "coming_up"
+  if (status === "not_closed") return state !== "closed"
+  return true
+}
+
+function pastTime(activity: ActivityWithRelations) {
+  return parseDate(activity.season_start_date)?.getTime() ?? 0
+}
+
 function startTime(activity: ActivityWithRelations) {
   return parseDate(activity.season_start_date)?.getTime() ?? Number.POSITIVE_INFINITY
 }

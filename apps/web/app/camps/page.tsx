@@ -13,9 +13,25 @@ import { TrackView } from "@/components/track-view"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { eligibilityLabel } from "@/lib/format"
 import { campPeriodOf } from "@/lib/camp-format"
-import { groupCampSessions, isPastCampSession, parseCampSort, sortCampGroups, type CampGroup } from "@/lib/camp-results"
+import {
+  buildCampInventory,
+  groupCampSessions,
+  matchesStatus,
+  parseCampSort,
+  planningSeasonYear,
+  sessionInWindow,
+  sortCampGroups,
+  type CampGroup,
+} from "@/lib/camp-results"
+import { CampSeasonBanner, type CampDatesView } from "@/components/camp-season-banner"
 import { originSummary, resolveSearchOrigin } from "@/lib/origin"
-import { countActiveFilters, parseFilters, searchActivitiesNearby, type SearchParamsShape } from "@/lib/queries"
+import {
+  countActiveFilters,
+  parseFilters,
+  searchActivities,
+  searchActivitiesNearby,
+  type SearchParamsShape,
+} from "@/lib/queries"
 
 export const metadata: Metadata = {
   title: "Explore Vermont camps",
@@ -49,10 +65,29 @@ export default async function CampsPage({ searchParams }: { searchParams: Promis
     now = new Date()
   const filters = { ...parseFilters(params), format: "camp" }
   const origin = await resolveSearchOrigin({ zip: filters.zip, near: params.near })
-  const nearby = await searchActivitiesNearby(filters, now, origin)
+  // Date and status filters are applied below, only to sessions with posted
+  // dates, so a program still waiting on next season's dates never drops out.
+  const inventoryFilters = { ...filters, from: null, to: null, status: null }
+  const statewide = !params.radius
+  const nearby = statewide
+    ? { results: await searchActivities(inventoryFilters, now, origin, { ignoreRadius: true }), widened: false }
+    : await searchActivitiesNearby(inventoryFilters, now, origin)
   const sort = parseCampSort(typeof params.sort === "string" ? params.sort : null)
-  const groups = sortCampGroups(groupCampSessions(nearby.results.filter((r) => !isPastCampSession(r, now))), sort, now)
-  const past = nearby.results.filter((r) => isPastCampSession(r, now))
+  const inventory = buildCampInventory(nearby.results, now)
+  const upcoming = inventory.upcoming.filter(
+    (r) => sessionInWindow(r, filters.from, filters.to) && matchesStatus(r, filters.status),
+  )
+  const comingSoonAll =
+    filters.status === "open" || filters.status === "closing_soon"
+      ? []
+      : inventory.comingSoon.sort((a, b) => a.title.localeCompare(b.title))
+  const confirmedAll = sortCampGroups(groupCampSessions(upcoming), sort, now)
+  const datesParam = (params as Record<string, unknown>).dates
+  const view: CampDatesView = datesParam === "posted" || datesParam === "soon" ? datesParam : "all"
+  const confirmed = view === "soon" ? [] : confirmedAll
+  const comingSoon = view === "posted" ? [] : comingSoonAll
+  const soonKeys = new Set(comingSoon.map((g) => g.key))
+  const groups = [...confirmed, ...comingSoon]
   const active = countActiveFilters(filters)
   const query: Record<string, string> = Object.fromEntries(
     Object.entries(params).filter((e): e is [string, string] => typeof e[1] === "string"),
@@ -63,6 +98,12 @@ export default async function CampsPage({ searchParams }: { searchParams: Promis
       if (!value || q.get(key) === value) q.delete(key)
       else q.set(key, value)
     }
+    return `/camps${q.size ? `?${q}` : ""}`
+  }
+  const datesHref = (v: CampDatesView) => {
+    const q = new URLSearchParams(query)
+    if (v === "all") q.delete("dates")
+    else q.set("dates", v)
     return `/camps${q.size ? `?${q}` : ""}`
   }
   const by = query.group || "activity"
@@ -77,7 +118,7 @@ export default async function CampsPage({ searchParams }: { searchParams: Promis
     <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
       {items.map((g) => (
         <li key={g.key}>
-          <CampResultCard group={g} now={now} returnTo={href()} />
+          <CampResultCard group={g} now={now} returnTo={href()} comingSoon={soonKeys.has(g.key)} />
         </li>
       ))}
     </ul>
@@ -101,13 +142,20 @@ export default async function CampsPage({ searchParams }: { searchParams: Promis
         payload={{ result_count: groups.length, sport: null, season: filters.period, has_filters: active > 0 }}
       />
       <AppliedCampFilters params={query} />
+      <CampSeasonBanner
+        year={planningSeasonYear(now)}
+        postedCount={confirmedAll.length}
+        soonCount={comingSoonAll.length}
+        view={view}
+        viewHref={datesHref}
+      />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-display text-2xl font-bold tracking-tight" aria-live="polite">
             {groups.length} {groups.length === 1 ? "camp" : "camps"}
           </h2>
           <p className="text-sm text-muted-foreground">
-            {nearby.widened ? "Across Vermont" : `Within ${filters.radius} miles of ${origin.label}`}
+            {statewide || nearby.widened ? "Across Vermont" : `Within ${filters.radius} miles of ${origin.label}`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -127,7 +175,7 @@ export default async function CampsPage({ searchParams }: { searchParams: Promis
             <EmptyMedia variant="icon">
               <TentIcon />
             </EmptyMedia>
-            <EmptyTitle>No upcoming camps match</EmptyTitle>
+            <EmptyTitle>No camps match</EmptyTitle>
             <EmptyDescription>
               {active
                 ? "Try another collection or clear your filters."
@@ -154,16 +202,6 @@ export default async function CampsPage({ searchParams }: { searchParams: Promis
             {cards(items)}
           </section>
         ))
-      )}
-      {past.length > 0 && (
-        <section className="border-t border-border pt-4">
-          <Link href={href("past", "1")} scroll={false} className="text-sm font-semibold text-primary underline">
-            {query.past === "1" ? "Hide" : "Show"} {past.length} past {past.length === 1 ? "session" : "sessions"}
-          </Link>
-          {query.past === "1" && (
-            <div className="pt-4">{cards(sortCampGroups(groupCampSessions(past), "start", now).reverse())}</div>
-          )}
-        </section>
       )}
       <NewsletterCta
         source="camps_page"
