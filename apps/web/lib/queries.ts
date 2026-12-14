@@ -951,6 +951,7 @@ function toWeeklyStory(row: WeeklyStoryRow, sports: Map<string, Sport>): WeeklyS
     programDatesLabel: row.programDatesLabel,
     sourceUrl: row.sourceUrl,
     sourceLabel: row.sourceLabel,
+    image: row.imageUrl && row.imageAlt ? { src: row.imageUrl, alt: row.imageAlt } : null,
     ctaLabel: row.ctaLabel,
     ctaHref: row.ctaHref,
     missingActivity: row.missingActivity,

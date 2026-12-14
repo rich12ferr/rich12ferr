@@ -1,5 +1,6 @@
 "use client"
 
+import Image from "next/image"
 import Link from "next/link"
 import { ArrowRightIcon, MapPinIcon } from "lucide-react"
 import { WeeklyStoryMarker } from "@/components/weekly-story-marker"
@@ -26,8 +27,20 @@ export function WeeklyStoryCard({ story }: { story: WeeklyStory }) {
           destination: story.ctaHref,
         })
       }
-      className="group flex h-full flex-col gap-3 rounded-2xl border border-border bg-card p-5 text-card-foreground transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      className="group flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
     >
+      {story.image ? (
+        <div className="relative aspect-square w-full overflow-hidden bg-muted">
+          <Image
+            src={story.image.src}
+            alt={story.image.alt}
+            fill
+            sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+            className="object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+          />
+        </div>
+      ) : null}
+      <div className="flex flex-1 flex-col gap-3 p-5">
       <div className="flex items-start gap-3">
         <WeeklyStoryMarker sport={story.sport} season={story.season} />
         <div className="flex min-w-0 flex-col gap-0.5 pt-0.5">
@@ -55,6 +68,7 @@ export function WeeklyStoryCard({ story }: { story: WeeklyStory }) {
         {story.ctaLabel}
         <ArrowRightIcon className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
       </p>
+      </div>
     </Link>
   )
 }

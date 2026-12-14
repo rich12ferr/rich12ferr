@@ -331,6 +331,9 @@ export type WeeklyStory = {
   sourceUrl: string | null
   sourceLabel: string | null
 
+  /** Only set together: a story never shows artwork without a text alternative. */
+  image: { src: string; alt: string } | null
+
   ctaLabel: string
   ctaHref: string
 
