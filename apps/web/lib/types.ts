@@ -191,6 +191,26 @@ export type Activity = {
   before_care?: boolean | null
   after_care?: boolean | null
   extended_care_details?: string | null
+  /** Individual camp days as posted; may skip dates (e.g. two separate weeks). */
+  sessions?: CampSessionDay[]
+  /** Structured price tiers; empty when the source only gave prose. */
+  pricing?: PriceTier[]
+}
+
+export type CampSessionDay = {
+  date: string
+  startTime: string | null
+  endTime: string | null
+  remainingSpots: number | null
+}
+
+export type PriceTier = {
+  type: string
+  label: string | null
+  amount: number
+  currency: string
+  notes: string | null
+  deadline: string | null
 }
 
 export type ActivityWithRelations = Activity & {

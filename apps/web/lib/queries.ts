@@ -39,6 +39,8 @@ import {
 } from "@openplay/db"
 import { LAUNCH_HUB, SEASONS, coversWorkday, sessionLengthBucket, type LatLng } from "@openplay/core"
 import { DEFAULT_RADIUS as DEFAULT_RADIUS_MILES } from "@/lib/labels"
+import { parseSessionDays } from "@/lib/camp-format"
+import { parsePriceTiers } from "@/lib/pricing"
 import {
   CLOSING_SOON_DAYS,
   customerFacingState,
@@ -218,6 +220,8 @@ export function listingToActivity(listing: OfferingListing): ActivityWithRelatio
     before_care: listing.beforeCare,
     after_care: listing.afterCare,
     extended_care_details: listing.extendedCareDetails,
+    sessions: parseSessionDays(listing.sessions),
+    pricing: parsePriceTiers(listing.pricing, listing.currency),
   }
 
   return { ...activity, organization, sport }

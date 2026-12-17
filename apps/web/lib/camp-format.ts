@@ -11,7 +11,7 @@ import {
   type DayLength,
   type SessionLength,
 } from "@openplay/core"
-import type { Activity } from "@/lib/types"
+import type { Activity, CampSessionDay } from "@/lib/types"
 
 export function isCamp(activity: Pick<Activity, "program_format">) {
   return activity.program_format === "camp"
@@ -107,7 +107,87 @@ function toUtcDate(value: string | null | undefined) {
   return Number.isNaN(date.getTime()) ? null : date
 }
 
-export function campDatesLabel(activity: Pick<Activity, "season_start_date" | "season_end_date">) {
+/** Validates the jsonb column into sorted, de-duplicated days. */
+export function parseSessionDays(value: unknown): CampSessionDay[] {
+  if (!Array.isArray(value)) return []
+  const days = new Map<string, CampSessionDay>()
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue
+    const raw = item as Record<string, unknown>
+    if (typeof raw.date !== "string" || !toUtcDate(raw.date)) continue
+    const date = raw.date.slice(0, 10)
+    days.set(date, {
+      date,
+      startTime: typeof raw.startTime === "string" ? raw.startTime : null,
+      endTime: typeof raw.endTime === "string" ? raw.endTime : null,
+      remainingSpots: typeof raw.remainingSpots === "number" ? raw.remainingSpots : null,
+    })
+  }
+  return [...days.values()].sort((a, b) => a.date.localeCompare(b.date))
+}
+
+export type SessionBlock = {
+  start: string
+  end: string
+  dayCount: number
+  /** Shared hours for the block, or null when they vary day to day. */
+  hours: string | null
+  spots: { date: string; remaining: number }[]
+}
+
+const DAY_MS = 86_400_000
+
+/** Runs of back-to-back days, so Feb 16–18 and Feb 23–25 never read as one Feb 16–25 camp. */
+export function sessionBlocks(activity: Pick<Activity, "sessions">): SessionBlock[] {
+  const blocks: CampSessionDay[][] = []
+  for (const day of activity.sessions ?? []) {
+    const current = blocks.at(-1)
+    const previous = current?.at(-1)
+    const gap = previous ? toUtcDate(day.date)!.getTime() - toUtcDate(previous.date)!.getTime() : null
+    if (current && gap === DAY_MS) current.push(day)
+    else blocks.push([day])
+  }
+  return blocks.map((days) => {
+    const hours = days.map((d) => (d.startTime && d.endTime ? dailyHoursLabel({ daily_start_time: d.startTime, daily_end_time: d.endTime }) : null))
+    return {
+      start: days[0].date,
+      end: days.at(-1)!.date,
+      dayCount: days.length,
+      hours: hours.every((h) => h && h === hours[0]) ? hours[0] : null,
+      spots: days.flatMap((d) => (d.remainingSpots === null ? [] : [{ date: d.date, remaining: d.remainingSpots }])),
+    }
+  })
+}
+
+const monthDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
+const dayOnly = new Intl.DateTimeFormat("en-US", { day: "numeric", timeZone: "UTC" })
+
+/** "Feb 16–18", "Jan 30–Feb 2", or "Feb 16" for a one-day block. */
+export function blockDatesLabel(block: Pick<SessionBlock, "start" | "end">) {
+  const start = toUtcDate(block.start)!
+  const end = toUtcDate(block.end)!
+  if (start.getTime() === end.getTime()) return monthDay.format(start)
+  const sameMonth = start.getUTCMonth() === end.getUTCMonth()
+  return `${monthDay.format(start)}\u2013${(sameMonth ? dayOnly : monthDay).format(end)}`
+}
+
+/** "3 spots left Feb 23 and Feb 24" — only what the source actually posted. */
+export function blockSpotsLabel(block: SessionBlock) {
+  if (block.spots.length === 0) return null
+  const counts = new Set(block.spots.map((s) => s.remaining))
+  const dates = block.spots.map((s) => monthDay.format(toUtcDate(s.date)!))
+  if (counts.size === 1) {
+    const [count] = counts
+    const noun = count === 1 ? "spot" : "spots"
+    const list = dates.length > 1 ? `${dates.slice(0, -1).join(", ")} and ${dates.at(-1)}` : dates[0]
+    return count === 0 ? `Full ${list}` : `${count} ${noun} left ${list}`
+  }
+  return `Spots left: ${block.spots.map((s, i) => `${dates[i]} (${s.remaining})`).join(", ")}`
+}
+
+export function campDatesLabel(activity: Pick<Activity, "season_start_date" | "season_end_date" | "sessions">) {
+  const blocks = sessionBlocks(activity)
+  if (blocks.length > 1) return blocks.map(blockDatesLabel).join(", ")
   const start = toUtcDate(activity.season_start_date)
   if (!start) return null
   const end = toUtcDate(activity.season_end_date)
