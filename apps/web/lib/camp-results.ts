@@ -1,5 +1,6 @@
 import type { ActivityWithRelations, CustomerFacingState } from "@/lib/types"
 import { customerFacingState, formatFee, formatShortDate, hasSeasonEnded, parseDate, startOfDay } from "@/lib/registration-status"
+import { priceSummary } from "@/lib/pricing"
 
 /**
  * Explicit session markers only ("Session 2", "Week 3", "— Session 1"). A
@@ -166,7 +167,10 @@ export function groupMinFee(group: CampGroup) {
  */
 export function campPriceLabel(group: CampGroup) {
   const fees = knownFees(group.sessions)
-  if (fees.length === 0) return "Price not listed"
+  if (fees.length === 0) {
+    const fallback = group.sessions.map(priceSummary).find(Boolean)
+    return fallback ?? "Price not listed"
+  }
   const currency = group.sessions[0].currency
   const min = Math.min(...fees)
   const multi = group.sessions.length > 1
