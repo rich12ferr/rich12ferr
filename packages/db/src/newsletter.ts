@@ -55,6 +55,7 @@ function normalizeEmail(email: string): string {
 export type SubscribeResult = {
   status: "subscribed" | "already_subscribed" | "resubscribed"
   email: string
+  unsubscribeToken: string
 }
 
 /**
@@ -82,25 +83,26 @@ export async function subscribeToNewsletter(
     .limit(1)
 
   if (!existing) {
-    await db.insert(newsletterSubscribers).values({
-      id: newSubscriberId(),
-      email,
-      status: "subscribed",
-      source: source ?? null,
-      unsubscribeToken: newUnsubscribeToken(),
-    })
-    return { status: "subscribed", email }
+  const unsubscribeToken = newUnsubscribeToken()
+  await db.insert(newsletterSubscribers).values({
+  id: newSubscriberId(),
+  email,
+  status: "subscribed",
+  source: source ?? null,
+  unsubscribeToken,
+  })
+  return { status: "subscribed", email, unsubscribeToken }
   }
-
+  
   if (existing.status === "subscribed") {
-    return { status: "already_subscribed", email }
+  return { status: "already_subscribed", email, unsubscribeToken: existing.unsubscribeToken }
   }
 
   await db
     .update(newsletterSubscribers)
     .set({ status: "subscribed", subscribedAt: new Date(), unsubscribedAt: null })
     .where(eq(newsletterSubscribers.id, existing.id))
-  return { status: "resubscribed", email }
+  return { status: "resubscribed", email, unsubscribeToken: existing.unsubscribeToken }
 }
 
 /**

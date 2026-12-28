@@ -1,11 +1,15 @@
 "use server"
 
+import { after } from "next/server"
 import {
   QA_SOURCE_PREFIX,
+  sendEmail,
   subscribeToNewsletter,
   unsubscribeFromNewsletterByEmail,
   unsubscribeFromNewsletterByToken,
 } from "@openplay/db"
+import { buildNewsletterWelcomeEmail } from "@/lib/emails/newsletter-welcome"
+import { siteUrl } from "@/lib/site-url"
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -36,6 +40,24 @@ export async function subscribeToNewsletterAction(
 
   try {
     const result = await subscribeToNewsletter(email, storedSource)
+
+    // Welcome only on a genuine opt-in; a repeat submit of an active address
+    // must not send a second email. Runs after the response so a slow or
+    // failed send never delays or breaks the signup itself.
+    if (result.status !== "already_subscribed") {
+      after(async () => {
+        const sent = await sendEmail(
+          buildNewsletterWelcomeEmail({
+            to: result.email,
+            baseUrl: siteUrl(),
+            unsubscribeToken: result.unsubscribeToken,
+            resubscribed: result.status === "resubscribed",
+          }),
+        )
+        if (!sent.ok) console.error("[v0] Newsletter welcome email failed:", sent.error)
+      })
+    }
+
     return { ok: true, outcome: result.status }
   } catch (error) {
     console.error("[v0] Failed to subscribe to newsletter:", error)
