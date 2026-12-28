@@ -76,32 +76,21 @@ export default async function HomePage() {
     <div className="flex flex-col">
       <TrackView discoveryOrigin="homepage" />
       <HomepageEngagementTracker />
-      {/* Hero — full-bleed looping video montage, dark scrim for text legibility over
-          moving footage, poster frame as the low-data / legacy-browser fallback. */}
-      <section className="relative isolate flex items-center overflow-hidden border-b border-border">
-        <video
-          className="absolute inset-0 -z-10 size-full object-cover"
-          poster="/images/hero-poster.png"
-          autoPlay
-          loop
-          muted
-          playsInline
-        >
-          <source src="/videos/hero-montage.mp4" type="video/mp4" />
-        </video>
-        <div className="absolute inset-0 -z-10 bg-black/50" aria-hidden="true" />
-
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-8 sm:px-6">
-          <div className="flex max-w-3xl flex-col gap-3">
-            <p className="inline-flex w-fit items-center gap-2 rounded-full bg-highlight px-3 py-1 text-xs font-semibold text-highlight-foreground">
-              Starting in Central Vermont
-            </p>
-            <h1 className="font-display text-4xl leading-[1.05] font-extrabold tracking-tight text-balance text-white sm:text-5xl">
-              Vermont activities, without the signup scramble.
+      {/* Hero — mission-led typography on a forest-green gradient. Native text, no media,
+          so nothing heavy sits in the homepage loading path. */}
+      <section className="relative isolate flex items-center overflow-hidden border-b border-border bg-gradient-to-br from-forest to-forest-deep text-forest-foreground">
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-10 sm:gap-7 sm:px-6 sm:py-12 lg:py-14">
+          <div className="flex max-w-3xl flex-col gap-4 sm:gap-5">
+            <h1 className="font-display text-[2rem] leading-[1.08] font-extrabold tracking-tight text-balance text-forest-foreground sm:text-5xl sm:leading-[1.04] lg:text-6xl">
+              Every child deserves a chance to <span className="text-highlight">discover what moves them.</span>
             </h1>
-            <p className="text-lg leading-relaxed text-white/90 text-pretty">
-              Search sports, camps, arts, and community recreation. Get email alerts when registration
-              opens or a deadline is coming.
+            <p className="max-w-2xl text-base leading-relaxed text-pretty text-forest-foreground/90 sm:text-lg">
+              To explore new interests, build confidence, develop teamwork, make friends and feel a sense of{" "}
+              <span className="font-semibold text-highlight">belonging</span>. We&apos;re here to help Vermont
+              families find those opportunities,{" "}
+              <span className="font-semibold text-highlight">
+                regardless of ability, experience or who they know.
+              </span>
             </p>
           </div>
 
