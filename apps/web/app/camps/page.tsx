@@ -7,7 +7,7 @@ import { AppliedCampFilters } from "@/components/applied-camp-filters"
 import { CampDiscoveryControls, CampFacetSelect } from "@/components/camp-discovery-controls"
 import { CampResultCard } from "@/components/camp-result-card"
 import { CampSortSelect } from "@/components/camp-search-bar"
-import { NewsletterCta } from "@/components/newsletter-cta"
+import { CampsNewsletterSignup } from "@/components/camps-newsletter-signup"
 import { OutOfAreaNotice } from "@/components/out-of-area-notice"
 import { TrackView } from "@/components/track-view"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
@@ -142,6 +142,7 @@ export default async function CampsPage({ searchParams }: { searchParams: Promis
         payload={{ result_count: groups.length, sport: null, season: filters.period, has_filters: active > 0 }}
       />
       <AppliedCampFilters params={query} />
+      <CampsNewsletterSignup />
       <CampSeasonBanner
         year={planningSeasonYear(now)}
         postedCount={confirmedAll.length}
@@ -203,13 +204,6 @@ export default async function CampsPage({ searchParams }: { searchParams: Promis
           </section>
         ))
       )}
-      <NewsletterCta
-        source="camps_page"
-        headingId="camps-newsletter"
-        eyebrow="Camp alerts"
-        title="Hear when new sessions open"
-        description="Get Vermont vacation-week and summer camp updates by email."
-      />
     </ActivityDiscovery>
   )
 }
