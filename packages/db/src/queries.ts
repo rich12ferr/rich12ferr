@@ -109,6 +109,9 @@ export type OfferingListing = {
   beforeCare: boolean | null
   afterCare: boolean | null
   extendedCareDetails: string | null
+  /** Raw jsonb; the app validates the shape before rendering. */
+  sessions: unknown
+  pricing: unknown
 
   // Program
   programFormat: string | null
@@ -213,6 +216,8 @@ const listingColumns = {
   beforeCare: programOfferings.beforeCare,
   afterCare: programOfferings.afterCare,
   extendedCareDetails: programOfferings.extendedCareDetails,
+  sessions: programOfferings.sessions,
+  pricing: programOfferings.pricing,
 
   programFormat: programs.programFormat,
   campFocus: programs.campFocus,

@@ -43,6 +43,10 @@
   --color-highlight: var(--highlight);
   --color-highlight-foreground: var(--highlight-foreground);
 
+  --color-forest: var(--forest);
+  --color-forest-deep: var(--forest-deep);
+  --color-forest-foreground: var(--forest-foreground);
+
   --color-open: var(--open);
   --color-open-foreground: var(--open-foreground);
   --color-open-soft: var(--open-soft);
@@ -88,6 +92,11 @@
 
   --highlight: oklch(0.87 0.17 96);
   --highlight-foreground: oklch(0.28 0.06 80);
+
+  /* Hero surface: always dark, so it is defined once and not overridden per theme. */
+  --forest: oklch(0.31 0.06 158);
+  --forest-deep: oklch(0.21 0.04 165);
+  --forest-foreground: oklch(0.99 0.005 150);
 
   --open: oklch(0.56 0.14 152);
   --open-foreground: oklch(0.99 0.01 150);

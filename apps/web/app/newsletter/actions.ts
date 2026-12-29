@@ -1,10 +1,15 @@
 "use server"
 
+import { after } from "next/server"
 import {
+  QA_SOURCE_PREFIX,
+  sendEmail,
   subscribeToNewsletter,
   unsubscribeFromNewsletterByEmail,
   unsubscribeFromNewsletterByToken,
 } from "@openplay/db"
+import { buildNewsletterWelcomeEmail } from "@/lib/emails/newsletter-welcome"
+import { siteUrl } from "@/lib/site-url"
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -20,15 +25,39 @@ export type SubscribeResult =
  */
 export async function subscribeToNewsletterAction(
   rawEmail: string,
-  source?: "homepage" | "alerts_page" | "camps_page",
+  source?: "homepage" | "alerts_page" | "camps_page" | "camps_top",
 ): Promise<SubscribeResult> {
   const email = rawEmail.trim().toLowerCase()
-  if (!EMAIL_RE.test(email)) {
+  if (!EMAIL_RE.test(email) || email.length > 254) {
     return { ok: false, error: "That email address does not look right." }
   }
 
+  // Preview/dev signups and sink addresses are QA traffic: tagged so they stay
+  // out of subscriber KPIs and are never included in a real issue send.
+  const isTest =
+    process.env.VERCEL_ENV !== "production" || /@(resend\.dev|example\.com)$/.test(email)
+  const storedSource = isTest ? `${QA_SOURCE_PREFIX}${source ?? "unknown"}` : source
+
   try {
-    const result = await subscribeToNewsletter(email, source)
+    const result = await subscribeToNewsletter(email, storedSource)
+
+    // Welcome only on a genuine opt-in; a repeat submit of an active address
+    // must not send a second email. Runs after the response so a slow or
+    // failed send never delays or breaks the signup itself.
+    if (result.status !== "already_subscribed") {
+      after(async () => {
+        const sent = await sendEmail(
+          buildNewsletterWelcomeEmail({
+            to: result.email,
+            baseUrl: siteUrl(),
+            unsubscribeToken: result.unsubscribeToken,
+            resubscribed: result.status === "resubscribed",
+          }),
+        )
+        if (!sent.ok) console.error("[v0] Newsletter welcome email failed:", sent.error)
+      })
+    }
+
     return { ok: true, outcome: result.status }
   } catch (error) {
     console.error("[v0] Failed to subscribe to newsletter:", error)

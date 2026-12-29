@@ -909,6 +909,10 @@ export const weeklyStories = pgTable(
     sourceUrl: text("source_url"),
     sourceLabel: text("source_label"),
 
+    /** Optional artwork (e.g. the matching Instagram post), served from `public/`. `imageAlt` is required whenever `imageUrl` is set. */
+    imageUrl: text("image_url"),
+    imageAlt: text("image_alt"),
+
     ctaLabel: text("cta_label").notNull(),
     ctaHref: text("cta_href").notNull(),
 

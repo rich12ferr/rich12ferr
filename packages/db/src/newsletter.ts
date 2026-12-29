@@ -55,6 +55,7 @@ function normalizeEmail(email: string): string {
 export type SubscribeResult = {
   status: "subscribed" | "already_subscribed" | "resubscribed"
   email: string
+  unsubscribeToken: string
 }
 
 /**
@@ -82,25 +83,26 @@ export async function subscribeToNewsletter(
     .limit(1)
 
   if (!existing) {
-    await db.insert(newsletterSubscribers).values({
-      id: newSubscriberId(),
-      email,
-      status: "subscribed",
-      source: source ?? null,
-      unsubscribeToken: newUnsubscribeToken(),
-    })
-    return { status: "subscribed", email }
+  const unsubscribeToken = newUnsubscribeToken()
+  await db.insert(newsletterSubscribers).values({
+  id: newSubscriberId(),
+  email,
+  status: "subscribed",
+  source: source ?? null,
+  unsubscribeToken,
+  })
+  return { status: "subscribed", email, unsubscribeToken }
   }
-
+  
   if (existing.status === "subscribed") {
-    return { status: "already_subscribed", email }
+  return { status: "already_subscribed", email, unsubscribeToken: existing.unsubscribeToken }
   }
 
   await db
     .update(newsletterSubscribers)
     .set({ status: "subscribed", subscribedAt: new Date(), unsubscribedAt: null })
     .where(eq(newsletterSubscribers.id, existing.id))
-  return { status: "resubscribed", email }
+  return { status: "resubscribed", email, unsubscribeToken: existing.unsubscribeToken }
 }
 
 /**
@@ -135,12 +137,17 @@ export async function unsubscribeFromNewsletterByEmail(
   return row ?? null
 }
 
+/** Source prefix marking QA signups (preview/dev or sink addresses); excluded from KPIs and real sends. */
+export const QA_SOURCE_PREFIX = "qa:"
+
+const notQaSubscriber = sql`coalesce(${newsletterSubscribers.source}, '') not like 'qa:%'`
+
 /** All currently-subscribed rows — the audience a send fans out to. */
 export async function activeSubscribers() {
   return db
     .select()
     .from(newsletterSubscribers)
-    .where(eq(newsletterSubscribers.status, "subscribed"))
+    .where(and(eq(newsletterSubscribers.status, "subscribed"), notQaSubscriber))
     .orderBy(asc(newsletterSubscribers.subscribedAt))
 }
 
@@ -367,6 +374,7 @@ export async function subscriberTotals() {
       unsubscribed: sql<number>`count(*) filter (where ${newsletterSubscribers.status} = 'unsubscribed')::int`,
     })
     .from(newsletterSubscribers)
+    .where(notQaSubscriber)
   return row ?? { subscribed: 0, unsubscribed: 0 }
 }
 
@@ -382,7 +390,12 @@ export async function subscriptionTrend(days = 90) {
       count: sql<number>`count(*)::int`,
     })
     .from(newsletterSubscribers)
-    .where(gte(newsletterSubscribers.subscribedAt, sql`now() - (${days} || ' days')::interval`))
+    .where(
+      and(
+        gte(newsletterSubscribers.subscribedAt, sql`now() - (${days} || ' days')::interval`),
+        notQaSubscriber,
+      ),
+    )
     .groupBy(sql`date_trunc('day', ${newsletterSubscribers.subscribedAt})`)
 
   const unsubs = await db
@@ -395,6 +408,7 @@ export async function subscriptionTrend(days = 90) {
       and(
         isNotNull(newsletterSubscribers.unsubscribedAt),
         gte(newsletterSubscribers.unsubscribedAt, sql`now() - (${days} || ' days')::interval`),
+        notQaSubscriber,
       ),
     )
     .groupBy(sql`date_trunc('day', ${newsletterSubscribers.unsubscribedAt})`)

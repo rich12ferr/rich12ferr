@@ -17,7 +17,11 @@ import {
   UsersIcon,
 } from "lucide-react"
 import { campGroupKey, groupCampSessions } from "@/lib/camp-results"
+import { priceSummary, tierLabel, tierPrice } from "@/lib/pricing"
 import {
+  blockDatesLabel,
+  blockSpotsLabel,
+  sessionBlocks,
   campDatesLabel,
   campFocusLabel,
   campPeriodLabel,
@@ -124,6 +128,13 @@ export default async function ActivityPage({
     .slice(0, 2)
   const sessionQuery = backHref ? `?from=${encodeURIComponent(backHref)}` : ""
 
+  const camp = isCamp(activity)
+  const campBlocks = camp ? sessionBlocks(activity) : []
+  const campHours = camp && campBlocks.length === 0 ? dailyHoursLabel(activity) : null
+  const hasSchedule = Boolean(activity.practice_schedule || activity.game_schedule || campBlocks.length || campHours)
+  const tiers = activity.pricing ?? []
+  const cost = priceSummary(activity) ?? "Cost not published"
+
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
       <TrackView
@@ -225,7 +236,7 @@ export default async function ActivityPage({
                         <p className="text-sm text-muted-foreground">
                           {campDatesLabel(session) ?? "Dates not posted yet"}
                           {" \u00b7 "}
-                          {session.registration_fee === null ? "Price not listed" : formatFee(session.registration_fee, session.currency)}
+                          {priceSummary(session) ?? "Price not listed"}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
@@ -330,7 +341,22 @@ export default async function ActivityPage({
               </DetailRow>
 
               <DetailRow icon={TicketIcon} label="Cost">
-                <span className="font-medium">{formatFee(activity.registration_fee, activity.currency)}</span>
+                {activity.registration_fee !== null || tiers.length === 0 ? (
+                  <span className="font-medium">{cost}</span>
+                ) : null}
+                {tiers.length ? (
+                  <ul className="flex flex-col gap-0.5">
+                    {tiers.map((tier, index) => (
+                      <li key={`${tier.type}-${index}`}>
+                        {tierLabel(tier)}: <span className="font-medium">{tierPrice(tier)}</span>
+                        {tier.deadline ? (
+                          <span className="text-muted-foreground"> {"\u00b7"} by {formatDate(tier.deadline)}</span>
+                        ) : null}
+                        {tier.notes ? <span className="block text-muted-foreground">{tier.notes}</span> : null}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
                 {activity.additional_fees ? (
                   <>
                     <br />
@@ -351,8 +377,19 @@ export default async function ActivityPage({
                 <ul className="flex flex-col gap-0.5">
                   {activity.practice_schedule ? <li>Practices: {activity.practice_schedule}</li> : null}
                   {activity.game_schedule ? <li>Games: {activity.game_schedule}</li> : null}
+                  {campBlocks.map((block) => (
+                    <li key={block.start}>
+                      <span className="font-medium">{blockDatesLabel(block)}</span>
+                      {block.dayCount > 1 ? ` (${block.dayCount} days)` : ""}
+                      {block.hours ? `, ${block.hours}` : ""}
+                      {blockSpotsLabel(block) ? (
+                        <span className="block text-muted-foreground">{blockSpotsLabel(block)}</span>
+                      ) : null}
+                    </li>
+                  ))}
+                  {campHours ? <li>Daily: {campHours}</li> : null}
                   {activity.tryout_details ? <li>{activity.tryout_details}</li> : null}
-                  {!activity.practice_schedule && !activity.game_schedule ? (
+                  {!hasSchedule ? (
                     <li className="text-muted-foreground">Schedule not published yet.</li>
                   ) : null}
                 </ul>
@@ -490,7 +527,7 @@ export default async function ActivityPage({
                 <p className="font-display text-lg leading-snug font-bold text-pretty">{statusDetail}</p>
               ) : null}
               <p className="text-sm text-muted-foreground">
-                {formatFee(activity.registration_fee, activity.currency)}
+                {cost}
                 {activity.capacity ? ` \u00b7 ${activity.capacity} spots` : ""}
               </p>
             </div>

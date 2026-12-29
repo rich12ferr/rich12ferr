@@ -1,3 +1,4 @@
+import Image from "next/image"
 import Link from "next/link"
 import {
   BuildingIcon,
@@ -63,6 +64,18 @@ export function WeeklyStoryDetail({
           </h3>
         </div>
       </div>
+
+      {story.image ? (
+        <div className="relative aspect-square w-full max-w-md overflow-hidden rounded-xl bg-muted">
+          <Image
+            src={story.image.src}
+            alt={story.image.alt}
+            fill
+            sizes="(min-width: 640px) 448px, 100vw"
+            className="object-cover"
+          />
+        </div>
+      ) : null}
 
       <p className="max-w-3xl leading-relaxed text-foreground/90 text-pretty">{story.body}</p>
 

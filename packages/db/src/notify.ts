@@ -26,9 +26,14 @@ export type EmailMessage = {
   to: string
   subject: string
   text: string
+  html?: string
+  /** Overrides the default alert sender for this message. */
+  from?: string
+  replyTo?: string
+  headers?: Record<string, string>
 }
 
-export type SendResult = { ok: boolean; mode: "resend" | "log"; error?: string }
+export type SendResult = { ok: boolean; mode: "resend" | "log"; id?: string; error?: string }
 
 /**
  * Sender address. Prefer the configured `ALERT_FROM_EMAIL` (a verified-domain
@@ -58,10 +63,13 @@ export async function sendEmail(message: EmailMessage): Promise<SendResult> {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        from: FROM_ADDRESS,
+        from: message.from ?? FROM_ADDRESS,
         to: message.to,
         subject: message.subject,
         text: message.text,
+        ...(message.html ? { html: message.html } : {}),
+        ...(message.replyTo ? { reply_to: message.replyTo } : {}),
+        ...(message.headers ? { headers: message.headers } : {}),
       }),
     })
     if (!res.ok) {
@@ -69,7 +77,8 @@ export async function sendEmail(message: EmailMessage): Promise<SendResult> {
       console.error(`[v0] [alert-email:resend] failed ${res.status}: ${detail}`)
       return { ok: false, mode: "resend", error: `Resend ${res.status}` }
     }
-    return { ok: true, mode: "resend" }
+    const body = (await res.json().catch(() => ({}))) as { id?: string }
+    return { ok: true, mode: "resend", id: body.id }
   } catch (error) {
     console.error("[v0] [alert-email:resend] threw:", error)
     return { ok: false, mode: "resend", error: String(error) }
