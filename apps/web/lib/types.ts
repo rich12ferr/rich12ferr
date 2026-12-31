@@ -250,6 +250,8 @@ export type ReportCategory =
   | "general_inquiry"
   /** Filed from the "Do you run this organization?" claim/update form — tied to an organization, not a listing. */
   | "organization_claim"
+  /** Filed from the /for-organizations promotional interest form — a provider inquiry, never a paid commitment. */
+  | "promotion_interest"
 
 /**
  * An incorrect-information report (PRD 24). This mirrors the mock moderation

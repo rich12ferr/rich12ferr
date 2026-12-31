@@ -8,6 +8,7 @@ import { CampDiscoveryControls, CampFacetSelect } from "@/components/camp-discov
 import { CampResultCard } from "@/components/camp-result-card"
 import { CampSortSelect } from "@/components/camp-search-bar"
 import { CampsNewsletterSignup } from "@/components/camps-newsletter-signup"
+import { CampsProviderCallout } from "@/components/camps-provider-callout"
 import { OutOfAreaNotice } from "@/components/out-of-area-notice"
 import { TrackView } from "@/components/track-view"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
@@ -204,6 +205,7 @@ export default async function CampsPage({ searchParams }: { searchParams: Promis
           </section>
         ))
       )}
+      <CampsProviderCallout />
     </ActivityDiscovery>
   )
 }

@@ -17,6 +17,7 @@ export const reportCategories: { value: ReportCategory; label: string }[] = [
   { value: "suggested_edit", label: "Suggested edit" },
   { value: "general_inquiry", label: "General question" },
   { value: "organization_claim", label: "Organization claim/update request" },
+  { value: "promotion_interest", label: "Promotional interest (provider inquiry)" },
 ]
 
 export const reportCategoryLabels = Object.fromEntries(

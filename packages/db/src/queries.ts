@@ -1148,6 +1148,19 @@ export async function createSubmission(input: NewSubmissionInput) {
   return row
 }
 
+/**
+ * Submissions from one address since a cutoff, newest first. Lets the public
+ * `/submit` action recognize a replayed request instead of saving it twice.
+ */
+export async function recentSubmissionsByEmail(email: string, since: Date) {
+  return db
+    .select({ id: submissions.id, comments: submissions.comments })
+    .from(submissions)
+    .where(and(eq(submissions.submitterEmail, email.trim()), gte(submissions.submittedAt, since)))
+    .orderBy(desc(submissions.submittedAt))
+    .limit(50)
+}
+
 /** Pending submissions (newest first) plus the most recently decided ones, for `/admin/submissions`. */
 export async function adminSubmissions(decidedLimit = 15) {
   const [pending, decided] = await Promise.all([
@@ -1254,6 +1267,25 @@ export async function createReport(input: NewReportInput) {
     })
     .returning()
   return row
+}
+
+/**
+ * Reports one address filed in a category since a cutoff, newest first. Backs
+ * rate limiting and duplicate protection for public intake forms that write to
+ * the shared `reports` queue.
+ */
+export async function recentReportsByEmail(category: string, email: string, since: Date) {
+  return db
+    .select({ id: reports.id, details: reports.details, reportedAt: reports.reportedAt })
+    .from(reports)
+    .where(
+      and(
+        eq(reports.category, category),
+        eq(reports.reporterEmail, email.trim().toLowerCase()),
+        gte(reports.reportedAt, since),
+      ),
+    )
+    .orderBy(desc(reports.reportedAt))
 }
 
 /* -------------------------------------------------------------------------- */
