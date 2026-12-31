@@ -1,13 +1,15 @@
 import Link from "next/link"
+import { Suspense } from "react"
 import { ArrowDownIcon, ArrowRightIcon, BellIcon, CalendarDaysIcon, PlusIcon, TentIcon } from "lucide-react"
 import { CAMPS_ENRICHMENT_SPORT_SLUG } from "@openplay/core"
 import { ActivityCard } from "@/components/activity-card"
 import { CalendarEventRow } from "@/components/calendar-event-row"
 import { FeaturedImpression } from "@/components/featured-impression"
-import { HeroAlertForm } from "@/components/hero-alert-form"
+import { GuidedSearch } from "@/components/home/guided-search"
+import { OpenNearYou, OpenNearYouSkeleton } from "@/components/home/open-near-you"
+import { RegistrationCalendar } from "@/components/home/registration-calendar"
 import { HomepageEngagementTracker } from "@/components/homepage-engagement-tracker"
 import { NewsletterCta } from "@/components/newsletter-cta"
-import { QuickSearch } from "@/components/quick-search"
 import { SeasonMarker } from "@/components/season-marker"
 import { SectionHeading } from "@/components/section-heading"
 import { SportMarker } from "@/components/sport-marker"
@@ -16,7 +18,6 @@ import { WeeklyStoryCard } from "@/components/weekly-story-card"
 import { Button } from "@/components/ui/button"
 import {
   allActivities,
-  closingSoon,
   currentWeeklyEdition,
   featuredActivities,
   organizationSummaries,
@@ -26,6 +27,7 @@ import {
   sportSummaries,
   upcomingSeasonCounts,
 } from "@/lib/queries"
+import { guidedSearchIndex, registrationCalendar } from "@/lib/home-modules"
 
 /**
  * Registration status and "checked N days ago" are computed from the current
@@ -42,8 +44,8 @@ export default async function HomePage() {
   const YOUTH = ["youth"]
   // Issued together: these six reads are independent, so serialising them would
   // add six round trips to the database for no reason.
-  const [deadlines, opened, allSportRows, seasons, all, orgRows, weeklyEdition, featured] = await Promise.all([
-    closingSoon(now),
+  const [calendar, opened, allSportRows, seasons, all, orgRows, weeklyEdition, featured] = await Promise.all([
+    registrationCalendar(now, YOUTH),
     recentlyOpened(now),
     sportSummaries(now, YOUTH),
     upcomingSeasonCounts(now, YOUTH),
@@ -69,7 +71,18 @@ export default async function HomePage() {
   const weeklyStories = featuredStories.slice(0, featuredActivity ? 2 : 3)
   // Only queried on the empty path — the common case (deadlines exist) never
   // pays for this extra read.
-  const monthStarts = deadlines.length === 0 ? await seasonStartsInCurrentMonth(now) : []
+  const calendarEmpty = calendar.closingThisWeek.length === 0 && calendar.openingSoon.length === 0
+  const monthStarts = calendarEmpty ? await seasonStartsInCurrentMonth(now) : []
+  const guidedEntries = guidedSearchIndex(all, now)
+  const campRow = allSportRows.find(({ sport }) => sport.slug === CAMPS_ENRICHMENT_SPORT_SLUG)
+  const interests = [
+    ...(campRow ? [{ value: campRow.sport.slug, label: "Camps" }] : []),
+    ...[...sportRows]
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 8)
+      .map(({ sport }) => ({ value: sport.slug, label: sport.name })),
+  ]
+  const seasonOptions = seasons.map(({ season }) => ({ value: season, label: seasonLabels[season] }))
   const monthLabel = now.toLocaleDateString("en-US", { month: "long", year: "numeric" })
 
   return (
@@ -94,22 +107,7 @@ export default async function HomePage() {
             </p>
           </div>
 
-          <div className="flex flex-col gap-4">
-            <QuickSearch />
-            <HeroAlertForm />
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-white/80">
-              <span className="font-medium text-white">Popular right now:</span>
-              {sportRows.slice(0, 5).map(({ sport }) => (
-                <Link
-                  key={sport.slug}
-                  href={`/search?sport=${sport.slug}`}
-                  className="underline decoration-white/40 underline-offset-4 hover:text-white hover:decoration-white"
-                >
-                  {sport.name}
-                </Link>
-              ))}
-            </div>
-          </div>
+          <GuidedSearch entries={guidedEntries} interests={interests} seasons={seasonOptions} />
         </div>
       </section>
 
@@ -140,6 +138,10 @@ export default async function HomePage() {
         </div>
       </section>
 
+      <Suspense fallback={<OpenNearYouSkeleton />}>
+        <OpenNearYou now={now} />
+      </Suspense>
+
       {/* Deadlines — the signature section */}
       <section
         id="closing-soon"
@@ -148,8 +150,8 @@ export default async function HomePage() {
       >
         <SectionHeading
           eyebrow="Don't miss these"
-          title="Registration closing soon"
-          description="Deadlines inside the next two weeks, soonest first."
+          title="Registration calendar"
+          description="Deadlines this week and signups opening this month. Tap Remind me and we'll email you."
           action={
             <Button render={<Link href="/calendar" />} nativeButton={false} variant="outline" size="sm">
               <CalendarDaysIcon data-icon="inline-start" />
@@ -157,20 +159,18 @@ export default async function HomePage() {
             </Button>
           }
         />
-        {deadlines.length > 0 ? (
-          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {deadlines.map((activity) => (
-              <li key={activity.id}>
-                <ActivityCard activity={activity} now={now} />
-              </li>
-            ))}
-          </ul>
+        {!calendarEmpty ? (
+          <RegistrationCalendar
+            closingThisWeek={calendar.closingThisWeek}
+            openingSoon={calendar.openingSoon}
+            now={now}
+          />
         ) : (
           <div className="flex flex-col gap-4">
             <p className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">
-              No deadlines in the next two weeks. Check the{" "}
+              No deadlines this week and nothing opening in the next 30 days. Check the{" "}
               <Link href="/calendar" className="font-medium text-foreground underline underline-offset-4">
-                registration calendar
+                full calendar
               </Link>{" "}
               for what&apos;s ahead.
             </p>
@@ -210,12 +210,12 @@ export default async function HomePage() {
         </section>
       ) : null}
 
-      {/* What's happening this week — timely editorial context, not a blog. */}
+      {/* What's happening around Vermont — timely editorial context, not a blog. */}
       {weeklyStories.length > 0 || featuredActivity ? (
         <section data-home-section="weekly_stories" className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6">
           <SectionHeading
-            title="What's happening this week"
-            description="New programs, registration openings, and deadlines worth knowing about around Vermont."
+            title="What's happening around Vermont"
+            description="New programs, registration openings, and deadlines worth knowing about this week."
             action={
               <Button render={<Link href="/this-week" />} nativeButton={false} variant="outline" size="sm">
                 View this week&apos;s full update

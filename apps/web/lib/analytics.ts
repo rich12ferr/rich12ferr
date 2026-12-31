@@ -82,10 +82,11 @@ export type RegistrationHandoffProps = {
 export interface AnalyticsEventMap {
   discovery_started: { origin: DiscoveryOrigin }
   search_submitted: {
-    source: "home_quick_search"
+    source: "home_quick_search" | "home_guided_search"
     sport: string | null
     grade: string | null
     has_zip: boolean
+    season?: string | null
   }
   search_results_viewed: {
     result_count: number
@@ -132,10 +133,10 @@ export interface AnalyticsEventMap {
     sport_id: string | null
     has_zip: boolean
     trigger_count: number | null
-    source: "activity_detail" | "alerts_page" | "homepage_hero"
+    source: "activity_detail" | "alerts_page" | "homepage_hero" | "home_calendar"
   }
   /** First focus of a search field, before any submit — separates "engaged with search" from "bounced". */
-  search_focused: { source: "home_quick_search" | "home_alert_form" }
+  search_focused: { source: "home_quick_search" | "home_alert_form" | "home_guided_search" }
   /** A camp-finder control changed: where/when/age, a filter, the sort, or a removed chip. */
   camp_search_changed: { field: string; value: string | null; surface: "search_bar" | "filters" | "sort" | "chip" }
   /** Furthest point reached on the homepage, fired once per threshold per page view. */
