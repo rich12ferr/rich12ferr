@@ -20,10 +20,14 @@ import { submitActivity } from "@/app/submit/actions"
 import { trackEvent } from "@/lib/analytics"
 import { sports } from "@/lib/data/sports"
 import { gradeOptions } from "@/lib/format"
+import { newRequestId, trackProviderCompletion } from "@/lib/provider-analytics"
 
 type OrganizationOption = { id: string; name: string }
+export type SubmitIntent = "new_listing" | "update_listing"
 
 const initial = {
+  existingListingUrl: "",
+  sessionDates: "",
   organization: "",
   organizationOther: "",
   sport: "",
@@ -39,12 +43,23 @@ const initial = {
 }
 
 /** PRD 23. Community submissions never publish directly, they enter Pending Review. */
-export function SubmitActivityForm({ organizations }: { organizations: OrganizationOption[] }) {
+export function SubmitActivityForm({
+  organizations,
+  intent = null,
+  context = null,
+}: {
+  organizations: OrganizationOption[]
+  intent?: SubmitIntent | null
+  context?: "camp" | null
+}) {
+  const isUpdate = intent === "update_listing"
+  const showSessionDates = isUpdate || context === "camp"
   const [values, setValues] = useState(initial)
   const [submitted, setSubmitted] = useState(false)
   const [errors, setErrors] = useState<Record<string, boolean>>({})
   const [isPending, startTransition] = useTransition()
   const startedRef = useRef(false)
+  const requestIdRef = useRef("")
 
   function set(key: keyof typeof initial, value: string) {
     // The first field a submitter touches marks the funnel as started.
@@ -58,14 +73,19 @@ export function SubmitActivityForm({ organizations }: { organizations: Organizat
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
-    const required: (keyof typeof initial)[] = ["sport", "title", "sourceUrl", "email"]
+    if (isPending) return
+    const required: (keyof typeof initial)[] = isUpdate
+      ? ["existingListingUrl", "email"]
+      : ["sport", "title", "sourceUrl", "email"]
     const nextErrors: Record<string, boolean> = {}
     for (const key of required) {
       if (!values[key].trim()) nextErrors[key] = true
     }
-    if (!values.organization.trim() && !values.organizationOther.trim()) {
+    if (!isUpdate && !values.organization.trim() && !values.organizationOther.trim()) {
       nextErrors.organization = true
     }
+    if (!requestIdRef.current) requestIdRef.current = newRequestId()
+    const requestId = requestIdRef.current
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) {
       toast.error("A few required fields are still empty.")
@@ -77,7 +97,9 @@ export function SubmitActivityForm({ organizations }: { organizations: Organizat
       organizations.find((org) => org.id === values.organization)?.name ||
       values.organization
 
-    const sportName = sports.find((sport) => sport.slug === values.sport)?.name ?? values.sport
+    const sportName = values.sport
+      ? (sports.find((sport) => sport.slug === values.sport)?.name ?? values.sport)
+      : undefined
 
     const grades = [values.gradeMin, values.gradeMax].filter(Boolean)
     const eligibility = grades.length > 0 ? `Grades ${grades.join("-")}` : undefined
@@ -89,23 +111,44 @@ export function SubmitActivityForm({ organizations }: { organizations: Organizat
         : undefined
 
     startTransition(async () => {
-      const result = await submitActivity({
-        organizationName,
-        sportName,
-        programName: values.title,
-        eligibility,
-        registrationDates,
-        registrationUrl: values.registrationUrl || undefined,
-        sourceUrl: values.sourceUrl,
-        comments: values.comments || undefined,
-        submitterEmail: values.email,
-      })
+      let result: Awaited<ReturnType<typeof submitActivity>>
+      try {
+        result = await submitActivity({
+          organizationName,
+          sportName,
+          programName: values.title,
+          eligibility,
+          registrationDates,
+          registrationUrl: values.registrationUrl || undefined,
+          sourceUrl: values.sourceUrl,
+          comments: values.comments || undefined,
+          submitterEmail: values.email,
+          intent: intent ?? undefined,
+          context: context ?? undefined,
+          existingListingUrl: isUpdate ? values.existingListingUrl : undefined,
+          sessionDates: showSessionDates ? values.sessionDates || undefined : undefined,
+          requestId,
+        })
+      } catch {
+        toast.error("We couldn't reach the server. Your details are still here. Please try again.")
+        return
+      }
 
       if (result.ok) {
-        trackEvent("activity_submission_completed", {
-          has_registration_url: values.registrationUrl.trim().length > 0,
-          has_dates: dates.length > 0,
-        })
+        if (!result.duplicate) {
+          trackEvent("activity_submission_completed", {
+            has_registration_url: values.registrationUrl.trim().length > 0,
+            has_dates: dates.length > 0,
+          })
+          if (intent) {
+            trackProviderCompletion(
+              requestId,
+              isUpdate ? "provider_listing_update_submitted" : "provider_listing_submitted",
+              { placement: "submit_form", page_type: "submit", intent },
+            )
+          }
+        }
+        requestIdRef.current = ""
         setSubmitted(true)
       } else {
         toast.error(result.error)
@@ -120,11 +163,13 @@ export function SubmitActivityForm({ organizations }: { organizations: Organizat
           <CheckCircle2Icon className="size-6" aria-hidden="true" />
         </span>
         <div className="flex flex-col gap-2">
-          <h2 className="font-display text-xl font-bold">Submission received</h2>
+          <h2 className="font-display text-xl font-bold">
+            {isUpdate ? "Update received" : "Submission received"}
+          </h2>
           <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">
-            Thanks for filling a gap in the directory. A reviewer checks the source link before this
-            becomes public, so it will not appear in search results yet. If we publish it, it will be
-            labeled community submitted until the organization confirms the details.
+            {isUpdate
+              ? "Thanks for sending your latest details. A reviewer checks every change before it goes live, so your current listing stays as it is until then."
+              : "Thanks for filling a gap in the directory. A reviewer checks the source link before this becomes public, so it will not appear in search results yet. If we publish it, it will be labeled community submitted until the organization confirms the details."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -136,7 +181,7 @@ export function SubmitActivityForm({ organizations }: { organizations: Organizat
               setSubmitted(false)
             }}
           >
-            Submit another activity
+            {isUpdate ? "Send another update" : "Submit another activity"}
           </Button>
           <Button render={<Link href="/search" />} nativeButton={false} variant="ghost" size="sm">
             Back to search
@@ -148,6 +193,53 @@ export function SubmitActivityForm({ organizations }: { organizations: Organizat
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-8">
+      {isUpdate && (
+        <FieldSet>
+          <FieldLegend>Your existing listing</FieldLegend>
+          <FieldGroup>
+            <Field data-invalid={errors.existingListingUrl || undefined}>
+              <FieldLabel htmlFor="s-listing-url">Sign Up Vermont listing link</FieldLabel>
+              <Input
+                id="s-listing-url"
+                type="url"
+                inputMode="url"
+                value={values.existingListingUrl}
+                onChange={(e) => set("existingListingUrl", e.target.value)}
+                aria-invalid={errors.existingListingUrl || undefined}
+                placeholder="https://signupvermont.com/activities/..."
+              />
+              <FieldDescription>
+                Open your listing on Sign Up Vermont and copy the address from your browser.
+              </FieldDescription>
+            </Field>
+          </FieldGroup>
+        </FieldSet>
+      )}
+
+      {showSessionDates && (
+        <FieldSet>
+          <FieldLegend>{isUpdate ? "What's new" : "Camp sessions"}</FieldLegend>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="s-session-dates">Session dates</FieldLabel>
+              <Textarea
+                id="s-session-dates"
+                value={values.sessionDates}
+                onChange={(e) => set("sessionDates", e.target.value)}
+                rows={2}
+                maxLength={300}
+                placeholder="Week 1: June 29 to July 3. Week 2: July 6 to 10."
+              />
+              <FieldDescription>
+                Whatever you know so far. Registration dates, ages and links can go below.
+              </FieldDescription>
+            </Field>
+          </FieldGroup>
+        </FieldSet>
+      )}
+
+      {!isUpdate && (
+      <>
       <FieldSet>
         <FieldLegend>Who runs it</FieldLegend>
         <FieldGroup>
@@ -223,6 +315,8 @@ export function SubmitActivityForm({ organizations }: { organizations: Organizat
           </div>
         </FieldGroup>
       </FieldSet>
+      </>
+      )}
 
       <FieldSet>
         <FieldLegend>Registration</FieldLegend>
@@ -261,7 +355,10 @@ export function SubmitActivityForm({ organizations }: { organizations: Organizat
             />
           </Field>
           <Field data-invalid={errors.sourceUrl || undefined}>
-            <FieldLabel htmlFor="s-source-url">Source link</FieldLabel>
+            <FieldLabel htmlFor="s-source-url">
+              Source link
+              {isUpdate && <span className="font-normal text-muted-foreground"> (optional)</span>}
+            </FieldLabel>
             <Input
               id="s-source-url"
               type="url"
