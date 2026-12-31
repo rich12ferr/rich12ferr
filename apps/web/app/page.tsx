@@ -210,12 +210,12 @@ export default async function HomePage() {
         </section>
       ) : null}
 
-      {/* What's happening this week — timely editorial context, not a blog. */}
+      {/* What's happening around Vermont — timely editorial context, not a blog. */}
       {weeklyStories.length > 0 || featuredActivity ? (
         <section data-home-section="weekly_stories" className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6">
           <SectionHeading
-            title="What's happening this week"
-            description="New programs, registration openings, and deadlines worth knowing about around Vermont."
+            title="What's happening around Vermont"
+            description="New programs, registration openings, and deadlines worth knowing about this week."
             action={
               <Button render={<Link href="/this-week" />} nativeButton={false} variant="outline" size="sm">
                 View this week&apos;s full update
